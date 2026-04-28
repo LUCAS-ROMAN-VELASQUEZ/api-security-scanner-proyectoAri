@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>API Security Report — Scanner v1.0</title>
+
+  <!-- Google Fonts: JetBrains Mono (code feel) + Syne (display) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ─── Reset & tokens ─────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:           #0a0c10;
+      --bg-card:      #0f1318;
+      --bg-card2:     #131820;
+      --border:       #1e2530;
+      --border-glow:  #2a3545;
+
+      --text:         #c9d4e0;
+      --text-dim:     #5a6a7a;
+      --text-bright:  #e8f0f8;
+
+      --accent:       #00d4ff;
+      --accent-dim:   #007a99;
+
+      --high:         #ff4d6d;
+      --high-bg:      rgba(255, 77, 109, 0.08);
+      --high-border:  rgba(255, 77, 109, 0.3);
+
+      --medium:       #ffb347;
+      --medium-bg:    rgba(255, 179, 71, 0.08);
+      --medium-border:rgba(255, 179, 71, 0.3);
+
+      --low:          #48d597;
+      --low-bg:       rgba(72, 213, 151, 0.08);
+      --low-border:   rgba(72, 213, 151, 0.3);
+
+      --font-mono:    'JetBrains Mono', monospace;
+      --font-display: 'Syne', sans-serif;
+      --radius:       8px;
+      --radius-lg:    14px;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.7;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── Noise texture overlay ─────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ─── Grid scan lines ────────────────────────────────────────────── */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0, 212, 255, 0.012) 2px,
+        rgba(0, 212, 255, 0.012) 4px
+      );
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ─── Layout ─────────────────────────────────────────────────────── */
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 40px 32px 80px;
+    }
+
+    /* ─── Header ─────────────────────────────────────────────────────── */
+    .report-header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 40px;
+      margin-bottom: 48px;
+      position: relative;
+    }
+
+    .report-header::before {
+      content: '';
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      width: 200px;
+      height: 1px;
+      background: linear-gradient(90deg, var(--accent), transparent);
+    }
+
+    .header-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .brand-icon {
+      width: 52px;
+      height: 52px;
+      border: 1.5px solid var(--accent);
+      border-radius: var(--radius);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 212, 255, 0.06);
+      box-shadow: 0 0 20px rgba(0, 212, 255, 0.15);
+      flex-shrink: 0;
+    }
+
+    .brand-icon svg { width: 26px; height: 26px; }
+
+    .brand-text h1 {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-bright);
+      letter-spacing: -0.3px;
+    }
+
+    .brand-text p {
+      color: var(--text-dim);
+      font-size: 11px;
+      margin-top: 2px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+    }
+
+    .header-meta {
+      text-align: right;
+    }
+
+    .meta-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      justify-content: flex-end;
+      color: var(--text-dim);
+      font-size: 11px;
+      margin-bottom: 4px;
+    }
+
+    .meta-item span:first-child { color: var(--accent); }
+
+    .scan-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 212, 255, 0.08);
+      border: 1px solid rgba(0, 212, 255, 0.2);
+      border-radius: 20px;
+      padding: 4px 12px;
+      font-size: 10px;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      margin-bottom: 10px;
+    }
+
+    .scan-badge::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    /* ─── Risk Score ─────────────────────────────────────────────────── */
+    .risk-section {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 40px;
+      align-items: center;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 32px 36px;
+      margin-bottom: 32px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .risk-section::before {
+      content: 'RISK ASSESSMENT';
+      position: absolute;
+      top: 18px;
+      right: 24px;
+      font-size: 9px;
+      letter-spacing: 2.5px;
+      color: var(--text-dim);
+      opacity: 0.5;
+    }
+
+    .risk-gauge {
+      position: relative;
+      width: 130px;
+      height: 130px;
+    }
+
+    .risk-gauge svg {
+      transform: rotate(-90deg);
+      width: 100%;
+      height: 100%;
+    }
+
+    .risk-gauge-bg {
+      fill: none;
+      stroke: var(--border-glow);
+      stroke-width: 8;
+    }
+
+    .risk-gauge-fill {
+  fill: none;
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-dasharray: 314;
+  transition: stroke-dashoffset 1s ease;
+}
+
+.risk-gauge-fill.high {
+  stroke: var(--high);
+  filter: drop-shadow(0 0 6px var(--high));
+}
+
+.risk-gauge-fill.medium {
+  stroke: var(--medium);
+  filter: drop-shadow(0 0 6px var(--medium));
+}
+
+.risk-gauge-fill.low {
+  stroke: var(--low);
+  filter: drop-shadow(0 0 6px var(--low));
+}
+
+.risk-gauge-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.risk-gauge-score {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.risk-gauge-score.high {
+  color: var(--high);
+}
+
+.risk-gauge-score.medium {
+  color: var(--medium);
+}
+
+.risk-gauge-score.low {
+  color: var(--low);
+}
+
+.risk-gauge-max {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+.risk-info h2 {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-bright);
+  margin-bottom: 6px;
+}
+
+.risk-info p {
+  color: var(--text-dim);
+  font-size: 12px;
+  max-width: 420px;
+  line-height: 1.6;
+}
+
+.risk-level {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 3px 12px;
+  border-radius: 4px;
+  margin-top: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.risk-level.high {
+  background: var(--high-bg);
+  color: var(--high);
+  border: 1px solid var(--high-border);
+}
+
+.risk-level.medium {
+  background: var(--medium-bg);
+  color: var(--medium);
+  border: 1px solid var(--medium-border);
+}
+
+.risk-level.low {
+  background: var(--low-bg);
+  color: var(--low);
+  border: 1px solid var(--low-border);
+}
+
+    /* ─── Stats cards ────────────────────────────────────────────────── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    @media (max-width: 700px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px 20px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .stat-card:hover {
+      border-color: var(--border-glow);
+      box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+    }
+
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+    }
+
+    .stat-card.total::before  { background: linear-gradient(90deg, var(--accent), transparent); }
+    .stat-card.high::before   { background: linear-gradient(90deg, var(--high), transparent); }
+    .stat-card.medium::before { background: linear-gradient(90deg, var(--medium), transparent); }
+    .stat-card.low::before    { background: linear-gradient(90deg, var(--low), transparent); }
+
+    .stat-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 1.8px;
+      color: var(--text-dim);
+      margin-bottom: 10px;
+    }
+
+    .stat-value {
+      font-family: var(--font-display);
+      font-size: 36px;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .stat-card.total  .stat-value { color: var(--accent); }
+    .stat-card.high   .stat-value { color: var(--high); }
+    .stat-card.medium .stat-value { color: var(--medium); }
+    .stat-card.low    .stat-value { color: var(--low); }
+
+    .stat-icon {
+      position: absolute;
+      bottom: 14px;
+      right: 16px;
+      opacity: 0.12;
+      font-size: 36px;
+      font-family: var(--font-display);
+      font-weight: 800;
+    }
+
+    /* ─── Section title ──────────────────────────────────────────────── */
+    .section-title {
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-bright);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .section-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: linear-gradient(90deg, var(--border), transparent);
+    }
+
+    /* ─── Findings list ──────────────────────────────────────────────── */
+    .findings-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 40px;
+    }
+
+    .finding-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      transition: border-color 0.2s;
+    }
+
+    .finding-card:hover {
+      border-color: var(--border-glow);
+    }
+
+    .finding-card.high-card   { border-left: 3px solid var(--high); }
+    .finding-card.medium-card { border-left: 3px solid var(--medium); }
+    .finding-card.low-card    { border-left: 3px solid var(--low); }
+
+    .finding-header {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 20px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .finding-header:hover { background: rgba(255,255,255,0.02); }
+
+    .severity-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      padding: 4px 10px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .severity-badge.high   { background: var(--high-bg);   color: var(--high);   border: 1px solid var(--high-border); }
+    .severity-badge.medium { background: var(--medium-bg); color: var(--medium); border: 1px solid var(--medium-border); }
+    .severity-badge.low    { background: var(--low-bg);    color: var(--low);    border: 1px solid var(--low-border); }
+
+    .severity-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .finding-title {
+      font-family: var(--font-display);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-bright);
+    }
+
+    .finding-method {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 3px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .method-get    { background: rgba(72,213,151,0.1); color: var(--low); border: 1px solid rgba(72,213,151,0.2); }
+    .method-post   { background: rgba(0,212,255,0.1);  color: var(--accent); border: 1px solid rgba(0,212,255,0.2); }
+    .method-put    { background: rgba(255,179,71,0.1); color: var(--medium); border: 1px solid rgba(255,179,71,0.2); }
+    .method-delete { background: rgba(255,77,109,0.1); color: var(--high); border: 1px solid rgba(255,77,109,0.2); }
+    .method-patch  { background: rgba(180,100,255,0.1); color: #b464ff; border: 1px solid rgba(180,100,255,0.2); }
+
+    .finding-body {
+      border-top: 1px solid var(--border);
+      padding: 18px 20px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px 32px;
+    }
+
+    @media (max-width: 600px) {
+      .finding-body { grid-template-columns: 1fr; }
+    }
+
+    .finding-field label {
+      display: block;
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 1.8px;
+      color: var(--text-dim);
+      margin-bottom: 5px;
+    }
+
+    .finding-field .value {
+      font-size: 12px;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .finding-field .value.url-value {
+      color: var(--accent);
+      font-size: 11px;
+    }
+
+    .finding-field .value.code {
+      font-family: var(--font-mono);
+      background: rgba(255,255,255,0.04);
+      padding: 2px 6px;
+      border-radius: 3px;
+      font-size: 11px;
+    }
+
+    .finding-description {
+      grid-column: 1 / -1;
+      background: rgba(255,255,255,0.02);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      font-size: 12px;
+      color: var(--text);
+      line-height: 1.7;
+    }
+
+    /* ─── Empty state ────────────────────────────────────────────────── */
+    .empty-state {
+      text-align: center;
+      padding: 64px 32px;
+      color: var(--text-dim);
+      background: var(--bg-card);
+      border: 1px dashed var(--border-glow);
+      border-radius: var(--radius-lg);
+    }
+
+    .empty-state svg { margin-bottom: 16px; opacity: 0.4; }
+    .empty-state h3 { font-family: var(--font-display); font-size: 16px; color: var(--text); margin-bottom: 8px; }
+
+    /* ─── Footer ─────────────────────────────────────────────────────── */
+    .report-footer {
+      border-top: 1px solid var(--border);
+      padding-top: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .footer-left { color: var(--text-dim); font-size: 11px; }
+    .footer-left span { color: var(--accent); }
+
+    .footer-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .footer-tag {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+      padding: 3px 8px;
+      border-radius: 3px;
+    }
+
+    /* ─── Accordion ──────────────────────────────────────────────────── */
+    .accordion-toggle { display: none; }
+
+    .finding-header { position: relative; }
+
+    .chevron {
+      width: 14px;
+      height: 14px;
+      transition: transform 0.2s;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+
+    .finding-card:has(.accordion-toggle:checked) .chevron {
+      transform: rotate(180deg);
+    }
+
+    .finding-body {
+      display: none;
+    }
+
+    .finding-card:has(.accordion-toggle:checked) .finding-body {
+      display: grid;
+    }
+
+    /* Mostrar todo por defecto si no hay JS (print) */
+    @media print {
+      .finding-body { display: grid !important; }
+    }
+  </style>
+</head>
+
+<body>
+<div class="container">
+
+  <!-- ─── Header ─────────────────────────────────────────────────────── -->
+  <header class="report-header">
+    <div class="header-top">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" color="#00d4ff">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="M9 12l2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>API Security Report</h1>
+          <p>Automated Vulnerability Scanner · v1.0</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <div class="scan-badge">Scan completado</div>
+        <div class="meta-item"><span>DATE</span> {{ scan_date }}</div>
+        <div class="meta-item"><span>TOOL</span> API Security Scanner v1.0</div>
+        <div class="meta-item"><span>ENGINE</span> OpenAPI 3.x + Fuzzer</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ─── Risk gauge ──────────────────────────────────────────────────── -->
+  <div class="risk-section">
+    <div class="risk-gauge">
+      <svg viewBox="0 0 110 110">
+        <circle class="risk-gauge-bg" cx="55" cy="55" r="50"/>
+        <circle class="risk-gauge-fill" cx="55" cy="55" r="50"/>
+      </svg>
+      <div class="risk-gauge-label">
+        <div class="risk-gauge-score">{{ risk_score }}</div>
+        <div class="risk-gauge-max">/100</div>
+      </div>
+    </div>
+    <div class="risk-info">
+      <h2>Puntuación de Riesgo Global</h2>
+      <p>
+        Calculada en base al número y severidad de los hallazgos detectados
+        durante el escaneo automatizado de la API.
+        Esta puntuación es orientativa — la revisión manual es siempre necesaria.
+      </p>
+      <div class="risk-level">
+        {% if risk_score >= 70 %}CRÍTICO
+        {% elif risk_score >= 35 %}MODERADO
+        {% else %}BAJO
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── Stats ───────────────────────────────────────────────────────── -->
+  <div class="stats-grid">
+    <div class="stat-card total">
+      <div class="stat-label">Total hallazgos</div>
+      <div class="stat-value">{{ total }}</div>
+      <div class="stat-icon">Σ</div>
+    </div>
+    <div class="stat-card high">
+      <div class="stat-label">Alta severidad</div>
+      <div class="stat-value">{{ high }}</div>
+      <div class="stat-icon">!</div>
+    </div>
+    <div class="stat-card medium">
+      <div class="stat-label">Media severidad</div>
+      <div class="stat-value">{{ medium }}</div>
+      <div class="stat-icon">~</div>
+    </div>
+    <div class="stat-card low">
+      <div class="stat-label">Baja severidad</div>
+      <div class="stat-value">{{ low }}</div>
+      <div class="stat-icon">i</div>
+    </div>
+  </div>
+
+  <!-- ─── Findings ────────────────────────────────────────────────────── -->
+  <div class="section-title">Hallazgos detallados</div>
+
+  {% if findings %}
+  <div class="findings-list">
+    {% for finding in findings %}
+    <div class="finding-card {{ finding.severity|lower }}-card">
+
+      <label class="finding-header" for="toggle-{{ loop.index }}">
+        <input class="accordion-toggle" type="checkbox" id="toggle-{{ loop.index }}" />
+
+        <span class="severity-badge {{ finding.severity|lower }}">
+          <span class="severity-dot"></span>
+          {{ finding.severity }}
+        </span>
+
+        <span class="finding-title">{{ finding.type }}</span>
+
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="finding-method method-{{ finding.method|lower }}">
+            {{ finding.method }}
+          </span>
+          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </div>
+      </label>
+
+      <div class="finding-body">
+        <div class="finding-field">
+          <label>URL</label>
+          <div class="value url-value">{{ finding.url }}</div>
+        </div>
+        <div class="finding-field">
+          <label>Código HTTP</label>
+          <div class="value code">{{ finding.status_code }}</div>
+        </div>
+        {% if finding.detail is defined and finding.detail %}
+        <div class="finding-field">
+          <label>Detalle técnico</label>
+          <div class="value">{{ finding.detail }}</div>
+        </div>
+        {% endif %}
+        {% if finding.fuzz_param is defined %}
+        <div class="finding-field">
+          <label>Parámetro fuzzeado</label>
+          <div class="value code">{{ finding.fuzz_param }} = {{ finding.fuzz_value }}</div>
+        </div>
+        {% endif %}
+        <div class="finding-description">
+          {{ finding.description }}
+        </div>
+      </div>
+
+    </div>
+    {% endfor %}
+  </div>
+
+  {% else %}
+  <div class="empty-state">
+    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+      <polyline points="22 4 12 14.01 9 11.01"/>
+    </svg>
+    <h3>No se detectaron hallazgos</h3>
+    <p>El escaneo no encontró problemas de seguridad conocidos.<br/>Esto no garantiza la ausencia de vulnerabilidades.</p>
+  </div>
+  {% endif %}
+
+  <!-- ─── Footer ──────────────────────────────────────────────────────── -->
+  <footer class="report-footer">
+    <div class="footer-left">
+      Generado por <span>API Security Scanner v1.0</span> · {{ scan_date }}
+    </div>
+    <div class="footer-right">
+      <span class="footer-tag">OWASP API Security Top 10</span>
+      <span class="footer-tag">OpenAPI 3.x</span>
+      <span class="footer-tag">Black-Box Fuzzing</span>
+    </div>
+  </footer>
+
+</div>
+</body>
+</html>
